@@ -150,3 +150,309 @@ _Нумерація продовжує Q-01…Q-11 з `contact-form-feature.md`.
 | Q-24 | Модель даних | У якому вигляді зберігається телефон після RULE-15? | техлід |
 | Q-25 | Інтеграція | Як показувати помилки сервера (400, RULE-25) мовою сторінки (RULE-32)? | техлід |
 | Q-26 | Крайові випадки | Як обробляти PDF 0 байт, пошкоджений або не-PDF з розширенням `.pdf`? | замовник і техлід |
+
+## Компоненти й повторне використання
+
+_Джерело (лише читання, Figma MCP): [Bilingual Foundation Contact Form](https://www.figma.com/design/cf6TGXdjIhDNkYuF80f9NW/Untitled?node-id=1-3) — вузол **1:3**, Code Layer (`ContactFormCard.tsx`, `StatePreviewBar.tsx`, `PrivacyModal.tsx`). Порівняння з кодом сайту: `app/shared/components/`, `app/[lang]/contacts/`, `app/[lang]/cooperation/`._
+
+Демо-панель **StatePreviewBar** (не входить до продакшен-форми) задає **8 пресетів станів**: `empty`, `valid`, `invalid-phone`, `file-too-large`, `wrong-file-type`, `uploading`, `success`, `error`, плюс перемикач мови EN / УКР / режим **both** (дві колонки).
+
+### 1. Перелік компонентів макета
+
+| # | Компонент | Варіанти й стани (за Code Layer) |
+|---|-----------|-----------------------------------|
+| 1 | **Картка форми** (`ContactFormCard`) | Заголовок + примітка `*`; опційний бейдж мови; у `success` — заміна вмісту картки екраном успіху (без примітки `*`) |
+| 2 | **Поле «Ім’я»** | Default; focus; disabled (під час upload); **error** після blur, якщо невалідно (`showNameError`); placeholder |
+| 3 | **Поле «Email»** | Ті самі стани, що в імені |
+| 4 | **Поле «Телефон»** | Default; **hint** (`phoneHint`) коли немає помилки; **error** — 4 причини (`empty`, `missing-plus`, `invalid-chars`, `invalid-length`); **on input** — миттєва помилка для `missing-plus` і `invalid-chars`; disabled при upload |
+| 5 | **Поле «Повідомлення»** (textarea, 4 рядки) | Default; error після blur; disabled при upload |
+| 6 | **Блок PDF-вкладення** | Порожня зона + **drag-over**; кнопка «обрати файл»; **валідний файл** (replace/remove); **помилка** — `too-large` / `wrong-type`; прихований `<input type="file" accept=".pdf">` |
+| 7 | **Індикатор надсилання / завантаження** | Банер `uploading`: spinner, текст з **%** і назвою файлу (або без файлу), **«Скасувати»**, `role="progressbar"` 0–100%; поля форми disabled; на submit-кнопці — spinner + інший текст |
+| 8 | **Чекбокс згоди** | Unchecked / checked / disabled; посилання відкриває **модалку** політики (кнопка, не зовнішній URL) |
+| 9 | **Модалка політики** (`PrivacyModal`) | Overlay, короткий список пунктів, закриття (Esc) |
+| 10 | **Кнопка «Надіслати»** | Активна; **disabled** (`!canSubmit`); uploading (spinner); **retry** після `status === 'error'`; підказка `disabledReasonIncomplete` / `disabledReasonAttachment` |
+| 11 | **Inline-помилки полів** | Червона рамка, `role="alert"`, іконка `AlertCircle`, текст під полем |
+| 12 | **Банер помилки надсилання** | `status === 'error'`: alert з заголовком і текстом про тимчасовий збій |
+| 13 | **Екран успіху** | Inline у картці: іконка, заголовок, текст із email, опційно вкладення, кнопка «надіслати ще» |
+| 14 | **StatePreviewBar** | 8 пресетів + EN/UK/Both — лише для демо/приймання |
+
+Скріншот вузла **1:3** (Figma MCP): на макеті одночасно видно кілька пресетів (EN/UK, порожня/заповнена/помилки файлів/надсилання тощо) — це артефакт демо-режиму, не окремий екран продакшену.
+
+### 2. Порівняння з UI-патернами коду
+
+| Компонент у макеті | Відповідник у коді | Повторне використання |
+|--------------------|--------------------|------------------------|
+| Картка форми | `OfferCollaborationForm` + `PaperComponent`; `ContactForm` всередині (`app/shared/components/forms/`) | **Близький** — інша типографіка заголовка; макет без `formSubtitle` |
+| Поля Name / Email / Message | MUI `TextField` + Zod у `ContactForm.tsx` | **Вже існує** — стилізація error через `helperText`; іконка `InfoErrorIcon` лише для policy, не для кожного поля |
+| Поле телефону | `TextField` + `useHandlePhoneInput` | **Близький** — маска замість `phoneHint`; один текст `phoneNumberInvalid` замість 4 причин |
+| PDF upload | У `ContactForm` **немає** | **Новий** |
+| Прогрес + скасування upload | `OfferCollaborationForm`: `disabled={isSubmitting}` без UI прогресу | **Новий** (UI); логіка submit — **близька** |
+| Чекбокс згоди | MUI `Checkbox` + `Link` → `ROUTES.PRIVACY_POLICY` | **Близький** — сторінка політики vs модалка в макеті |
+| Модалка політики | `ModalComponent` + `PaperComponent` (патерн є) | **Близький** — новий контент і тригер |
+| Кнопка submit | `~/ds-components/button/Button` (`loading` підтримується, у формі не використовується) | **Близький** — disabled до валідності vs активна кнопка + Zod `onChange` |
+| Inline-помилки | MUI `error` + `helperText`; `ContactForm.styles` — псевдоелемент з іконкою | **Вже існує** (візуально можна наблизити до макета) |
+| Банер помилки API | `OfferCollaborationForm`: `console.error`, без банера | **Новий** |
+| Успіх | `ModalComponent` + `NotesConfirmModal` після submit | **Близький** за змістом, **новий** за розміщенням (inline у картці) |
+| Layout сторінки | `ContactsInfo` + `ColoredLayout` (`app/[lang]/contacts/`); форма також на `cooperation` через `OfferCollaboration` | **Близький** — ліва колонка контактів схожа; сайдбар з годинами/архівною приміткою в макеті в коді **немає** |
+| StatePreviewBar | — | **Новий** (не prod) |
+
+### 3. Підсумок повторного використання
+
+| Категорія | К-сть | Приклади |
+|-----------|-------|----------|
+| **Вже існує** | 4 | MUI `TextField` (4 поля), inline-помилки, чекбокс згоди (базово), `PaperComponent` + обгортка форми |
+| **Близький (потребує адаптації)** | 8 | Телефон (маска vs міжнародний hint), submit (disabled/loading/retry), успіх (модалка vs inline), модалка політики, `Button` + `isSubmitting`, layout `ContactsInfo`, стилі помилок |
+| **Новий** | 4 | PDF drag-and-drop, банер прогресу + Cancel, банер помилки відправки, `StatePreviewBar` (демо) |
+
+**Рекомендація:** нову поведінку (файл, прогрес, банери) винести в окремі компоненти в `app/shared/components/forms/`; поля й згоду розширювати існуючий `ContactForm`, щоб не дублювати Zod і `useHandlePhoneInput` між `OfferCollaborationForm` і сторінками `contacts` / `cooperation`.
+
+## Невідповідності термінології
+
+_Макет: Code Layer `translations.ts` (Figma MCP, лише читання). Застосунок: `i18n/messages/en.json`, `uk.json` — блоки `contactForm`, `contactsInfoPage`._
+
+**Легенда:** **Blocker** — різна доменна термінологія (запит vs повідомлення); **Important** — помітна розбіжність лейблів/помилок; **Minor** — косметика або лише формулювання.
+
+### 1. Критичні (назва дії та підтвердження)
+
+| # | Макет (EN / UK) | `i18n` (EN / UK) | Ключі | Клас |
+|---|-----------------|------------------|-------|------|
+| T-01 | Send **message** / Надіслати **повідомлення** | Send **request** / Надіслати **запит** | `contactForm.buttonText` | **Blocker** |
+| T-02 | Thank you — received your **message** / отримали **повідомлення** (+ SLA, копія на email) | Your **request** has been sent / **запит** надіслано | `contactForm.confirmation.subtitle` | **Blocker** |
+| T-03 | Send us a **message** / **Напишіть нам** | Contact **form** / **Форма звернення** | `contactsInfoPage.formTitle` | **Blocker** |
+| T-04 | (hero) **message**, 2 робочі дні | Send a **request**… a few business days / **запит**… кількох робочих днів | `contactsInfoPage.formSubtitle` | **Important** |
+
+### 2. Лейбли полів
+
+| # | Елемент | Макет UK | `i18n` UK | Макет EN | `i18n` EN | Клас |
+|---|---------|----------|-----------|----------|-----------|------|
+| T-05 | Ім’я | **Ім’я та прізвище** * | **Ім'я** * | Full name | Name * | **Important** |
+| T-06 | Email | **Електронна пошта** * | **Електронна адреса (email)** * | Email address | Email address * | **Minor** |
+| T-07 | Телефон | **Номер телефону** * (обов’язковий у copy) | **Номер телефону** (без `*` у лейблі) | Phone number * | Phone number | **Important** |
+| T-08 | Повідомлення | **Повідомлення** * | **Ваше повідомлення** * | Message * | Your message * | **Minor** |
+| T-09 | Вкладення | **Додатковий документ** (Необов’язково) | *(немає ключів)* | Supporting document (Optional) | — | **Important** (нові ключі) |
+| T-10 | Контакти сторінки vs поле | sidebar **Телефон** | `contactsInfoPage.phoneNumber` **Телефон**; поле **Номер телефону** | Telephone (sidebar) | Phone number (обидва контексти близькі) | **Minor** |
+
+### 3. Помилки валідації та підказки
+
+| # | Ситуація | Макет | `contactForm.errors` (та UI) | Клас |
+|---|----------|--------|------------------------------|------|
+| T-11 | Ім’я | Один текст «вкажіть ім’я» | `nameRequired`, `nameMinLength` (2), `nameMaxLength` (50) | **Important** |
+| T-12 | Email | Довший приклад у тексті помилки | Коротший `emailInvalid` | **Minor** |
+| T-13 | Телефон | **4** тексти + **phoneHint** під полем | Один `phoneNumberInvalid`; hint відсутній | **Blocker** (vs AC-03 «один текст») |
+| T-14 | Повідомлення (мінімум) | «коротке **повідомлення**» | UK: «**Коментар** має містити…»; EN: «The **comment** must…» при лейблі message | **Important** (також внутрішня невідповідність i18n) |
+| T-15 | Обов’язкові поля | `requiredNotice` — окреме речення | `requiredFields`: «* – поля обов’язкові…» | **Minor** |
+
+### 4. Згода та політика конфіденційності
+
+| # | Макет | `i18n` | Клас |
+|---|--------|--------|------|
+| T-16 | UK: **Фундація Лятошинського**, відповідь на **звернення** | Загальна згода на **обробку персональних даних** | **Important** |
+| T-17 | EN: **Liatoshynsky Foundation**, reply to **this message** | Generic personal data processing | **Important** |
+| T-18 | Модалка «Коротко про конфіденційність» / Privacy Policy **Summary** | Посилання на сторінку `policyLink` | **Important** |
+
+### 5. Тексти лише в макеті (відсутні в `contactForm`)
+
+Потрібні **нові ключі** в i18n, якщо імплементувати макет:
+
+| Група | Приклади ключів у макеті |
+|-------|-------------------------|
+| PDF | `attachmentLabel`, `attachmentHint`, `attachmentTooLarge`, `attachmentWrongType`, `attachmentChooseBtn`, … |
+| Надсилання | `uploadingBannerWithFile`, `uploadingCancelBtn`, `submitUploadingBtn`, `submitRetryBtn` |
+| Disabled submit | `disabledReasonIncomplete`, `disabledReasonAttachment` |
+| Помилка API | `errorBannerTitle`, `errorBannerBody` |
+| Inline-успіх | `successTitle`, `successBody`, `successResetBtn`, `successAttachmentLabel` |
+
+### 6. Рекомендовані рішення
+
+1. Зафіксувати єдину лексему: **запит/звернення** чи **повідомлення/message** — однаково в `buttonText`, `confirmation`, `contactsInfoPage`, майбутніх банерах (див. Q-12, Q-27).
+2. Виправити **`messageMinLength`** у `en.json` / `uk.json`: «message» / «повідомлення», не comment / коментар.
+3. Телефон: або розширити i18n чотирма ключами як у макеті, або один `phoneNumberInvalid` + маска без `phoneHint` (Q-21, Q-31).
+4. Нові рядки макета — вкладені об’єкти в `contactForm` (напр. `attachments`, `submitProgress`, `banners`), без hardcode з прототипу.
+
+## Порівняння з патернами
+
+_Макет: [Bilingual Foundation Contact Form](https://www.figma.com/design/cf6TGXdjIhDNkYuF80f9NW/Untitled?node-id=1-3) (вузол **1:3**), Code Layer `ContactFormCard.tsx`, `translations.ts`. Застосунок: `ContactForm`, `OfferCollaborationForm`, `ContactsInfo`, `i18n/messages`, MUI theme (`Theme.ts`), `Button` / `ModalComponent` / `NotesConfirmModal`._
+
+**Легенда впливу:** **Blocker** — без узгодження ламає AC, i18n або очікувану поведінку; **Important** — помітний розрив UX/DS, потрібне рішення до релізу; **Minor** — косметика або локальна уніфікація.
+
+_(Детальні таблиці лейблів і помилок — у розділі «Невідповідності термінології».)_
+
+### 1. Невідповідності термінології
+
+| # | Знахідка | Макет | Застосунок | Клас |
+|---|----------|-------|------------|------|
+| P-T01 | Назва дії та сутності форми | «Send **message**» / «Надіслати **повідомлення**», заголовок «Send us a message» | Кнопка «Надіслати **запит**», успіх «Ваш **запит** надіслано», `contactsInfoPage`: «**Форма звернення**» | **Blocker** |
+| P-T02 | Поле повідомлення vs помилки | «Message» / «Повідомлення», помилка про «коротке повідомлення» | Лейбл «Ваше повідомлення», помилка: «**Коментар** має містити…» / «The **comment** must…» | **Important** |
+| P-T03 | Ім’я | «Full name» / «Ім’я **та прізвище**» | «Ім'я *» (без прізвища) | **Important** |
+| P-T04 | Помилки телефону | 4 окремі формулювання + довга підказка | Один ключ `phoneNumberInvalid` (AC-03) | **Blocker** |
+| P-T05 | Email (UK) | «Електронна пошта» | «Електронна адреса **(email)**» | **Minor** |
+| P-T06 | Контакти сторінки vs форма | Sidebar «Телефон» | Лейбл поля «**Номер** телефону» | **Minor** |
+| P-T07 | Текст згоди | Згадка «**Liatoshynsky Foundation**» / «Фундація Лятошинського» | Загальна «обробка персональних даних» без назви організації | **Important** |
+| P-T08 | Успіх | Обіцянка листа-підтвердження й **2 робочі дні** | Модалка лише «запит надіслано» (без SLA і email-копії в тексті) | **Blocker** |
+
+### 2. Дубльовані UI-концепції
+
+| # | Знахідка | Де дублюється | Клас |
+|---|----------|---------------|------|
+| P-D01 | **Два канали успіху** — inline-екран у картці (макет) і модальне підтвердження (`NotesConfirmModal`, як у `getNotes`) | Обидва вирішують «форма надіслана» | **Blocker** |
+| P-D02 | **Два способи показати політику** — модалка-резюме (макет) і перехід на сторінку (`Link` → `ROUTES.PRIVACY_POLICY`) | Чекбокс згоди | **Important** |
+| P-D03 | **Подвійний заголовок форми** — `cardTitle` у макеті + `formTitle` / `formSubtitle` у `OfferCollaborationForm` | Одна картка на `/contacts` | **Important** |
+| P-D04 | **Дві моделі мови** — демо `StatePreviewBar` (EN/UK/Both) і продакшен `next-intl` (окремі URL/локаль) | Порівняння макетів ≠ перемикач сайту | **Minor** |
+| P-D05 | **Подвійне пояснення телефону** — довгий `phoneHint` (макет) і маска `useHandlePhoneInput` (код) | Одне поле | **Important** |
+
+### 3. Непослідовні патерни взаємодії
+
+| # | Знахідка | Макет | Застосунок | Клас |
+|---|----------|-------|------------|------|
+| P-I01 | Submit до валідності | Кнопка **disabled**, підказка `disabledReasonIncomplete` | Кнопка **активна**; валідація `react-hook-form` + Zod (`mode: 'onChange'`) | **Blocker** |
+| P-I02 | Момент показу помилок | Телефон — частково **on input**; інші поля — після **blur** (`touched`) | Усі поля в основному onChange; телефон через маску + `hasError` | **Important** |
+| P-I03 | Успіх після send | Форма **зникає**, inline success | Дані лишаються; відкривається **модалка** | **Blocker** |
+| P-I04 | Помилка мережі/API | Банер `error` + «Спробувати ще раз» | `OfferCollaborationForm`: `console.error`, UI без зворотного зв’язку | **Blocker** |
+| P-I05 | Надсилання з файлом | Прогрес %, **Cancel**, `aria-busy` | Лише `disabled={isSubmitting}` | **Important** |
+| P-I06 | Політика | **Modal** без навігації | **Повна сторінка** (втрата контексту форми) | **Important** |
+| P-I07 | Завантаження на кнопці | `Loader2` + зміна тексту submit | `Button` підтримує `loading`, але `ContactForm` його **не використовує** | **Minor** |
+
+### 4. Типографіка й відступи
+
+| # | Знахідка | Макет | Застосунок | Клас |
+|---|----------|-------|------------|------|
+| P-V01 | Заголовок форми | Serif, sentence case («Contact Us») | **Oswald**, **UPPERCASE**, brown palette (`OfferCollaborationForm.styles`) | **Important** |
+| P-V02 | Поля вводу | `rounded-lg`, повна рамка, padding ~14px, окрема підказка під полем | MUI **outlined/standard**, нижня/тонка рамка з `rgbaTextFieldColors` (`Theme.ts`) | **Important** |
+| P-V03 | Сітка email + телефон | **2 колонки** з `sm:grid-cols-2` | **Одна колонка**, `gap: 16px` (`ContactForm.styles`) | **Minor** |
+| P-V04 | Відступи блоків | `space-y-6`, чекбокс після `border-t pt-5` | Поля `gap 16px`, policy `mt 24px`, кнопка `mt 16px` | **Minor** |
+| P-V05 | Примітка обов’язкових полів | Окремий рядок під заголовком картки | `customItalic14`, brown[500], `mb 16px` | **Minor** |
+| P-V06 | Кнопка submit | Primary heritage, **auto width** на desktop | DS `Button` `tertiary`, **full width** (`requestButton`) | **Minor** |
+
+### 5. Відсутні стани (є в схожих компонентів застосунку)
+
+| # | Стан у макеті | Є в аналогах коду | Відсутнє в `ContactForm` | Клас |
+|---|---------------|-------------------|---------------------------|------|
+| P-S01 | Банер помилки відправки | — | Так | **Blocker** |
+| P-S02 | Inline / modal success з CTA | `NotesConfirmModal`, `GetNotes` confirmation | Лише модалка успіху (без retry/reset форми на місці) | **Important** |
+| P-S03 | `Button` **loading** | `ds-components/button/Button` (`loading` → `CircularProgress`) | Лише `disabled` на формі | **Important** |
+| P-S04 | Помилка з іконкою під полем | `ContactForm.styles` — `::before` + `info-error.svg` для helperText | Іконка на policy; для полів — псевдоелемент (не Lucide як у макеті) | **Minor** |
+| P-S05 | Стани файлу (drag, ready, invalid) | — | Повністю відсутні | **Blocker** _(якщо PDF у scope)_ |
+| P-S06 | Підказка під телефоном (hint без помилки) | Маска підказує формат неявно | Немає hint-тексту в UI | **Important** |
+| P-S07 | Retry submit після помилки | — | Немає зміни лейбла кнопки | **Important** |
+| P-S08 | Телефон обов’язковий у copy макета | PoC / специфікація | У messages немає `phoneNumberRequired`; лейбл без `*` | **Important** |
+
+### 6. Патерни, які дизайн міг би перевикористати
+
+| # | Патерн застосунку | Як застосувати до макета | Клас вигоди |
+|---|-------------------|---------------------------|-------------|
+| P-R01 | `PaperComponent` + заголовки `OfferCollaborationForm` | Зберегти сторінкову ієрархію замість окремого «Contact Us» у картці | **Important** |
+| P-R02 | `ContactForm.styles` — helperText + іконка помилки | Узгодити inline-помилки полів (без дублювання Lucide `AlertCircle`) | **Minor** |
+| P-R03 | `useHandlePhoneInput` + нормалізація | Замість довгого `phoneHint` — маска й один текст AC-03 | **Important** |
+| P-R04 | `Button` `loading` / `tertiary` / breakpoints | Прогрес надсилання на кнопці замість окремого стеку UI | **Important** |
+| P-R05 | `ModalComponent` + `NotesConfirmModal` | Якщо обрано AC-04 — не вигадувати новий success-screen | **Blocker** |
+| P-R06 | `Link` + `ROUTES.PRIVACY_POLICY` | Замість дубль-модалки — сторінка політики + короткий текст згоди | **Important** |
+| P-R07 | `useAutoHideMessage` + maxLength | Показ max для імені/повідомлення (RULE-30) — узгодити з макетом без лічильника | **Minor** |
+| P-R08 | `ContactsInfo` + `ContactLink` | Ліву колонку макета (office, години) — існуючі компоненти, не новий sidebar | **Important** |
+| P-R09 | `customItalic14` для legal copy | Текст згоди й `requiredFields` | **Minor** |
+| P-R10 | Єдиний словник у `i18n/messages` | Усі нові рядки (PDF, progress, банери) — нові ключі в `contactForm`, не hardcode з прототипу | **Blocker** |
+
+### Зведена матриця (кількість знахідок)
+
+| Категорія | Blocker | Important | Minor |
+|-----------|---------|-----------|-------|
+| 1. Термінологія | 3 | 3 | 2 |
+| 2. Дубльовані концепції | 1 | 3 | 1 |
+| 3. Взаємодія | 3 | 3 | 1 |
+| 4. Типографіка/відступи | 0 | 2 | 4 |
+| 5. Відсутні стани | 2 | 4 | 1 |
+| 6. Перевикористання | 2 | 5 | 3 |
+
+### Пріоритетні рішення перед імплементацією макета
+
+1. **P-T01 / P-T08 / P-D01 / P-I03 / P-R05** — єдина лексика «запит vs повідомлення» і **модалка vs inline success** (узгодити з AC-04, Q-19).
+2. **P-T04 / P-D05** — телефон: один текст помилки (AC-03) або узгоджений набір; маска vs `phoneHint`.
+3. **P-I01** — disabled submit vs активна кнопка з помилками (Q-20).
+4. **P-I04 / P-S01** — зворотний зв’язок при помилці API.
+5. **P-R10** — винести рядки макета в i18n; прибрати плутанину «коментар/повідомлення» (P-T02).
+
+## Доступність
+
+_Аудит макета ([вузол 1:3](https://www.figma.com/design/cf6TGXdjIhDNkYuF80f9NW/Untitled?node-id=1-3)), Code Layer: `ContactFormCard.tsx`, `PrivacyModal.tsx`, палітра `index.css`. Ціль — **WCAG 2.2 рівень AA**. Текст для **BA на refinement**: що озвучити команді, які рішення зафіксувати до розробки. Поточний сайт (`ContactForm`, MUI `Dialog`) згадано там, де поведінка вже інша._
+
+**Коротко для refinement:** макет **добре заклав семантику полів** (лейбли, `aria-invalid`, `aria-describedby`, `role="alert"` на помилках, `progressbar`, прихований file input + видима кнопка). **Ризики** — керування фокусом після успіху/скасування, «шум» екранного читача при валідації телефону та прогресі, дрібні зони натискання в блоці файлу, **немає** `prefers-reduced-motion` для спінерів. Контраст основних червоних/зелених станів **переважно проходить AA**; є сумніви щодо disabled-кнопки, placeholder і дрібного ochre-тексту.
+
+### 1. Контраст кольорів (помилки й стани)
+
+| ID | Знахідка | Для BA (що сказати на refinement) | Клас |
+|----|-----------|-----------------------------------|------|
+| A-C01 | Текст помилки `#9e2a2b` (`--color-danger`) на `#fcf3f3` (`danger-bg`) або білому — орієнтовно **~6.8–7.5:1** | Підтвердити палітру помилок як прийнятну; у продакшені звірити з MUI `error` токенами сайту | **Minor** |
+| A-C02 | Підказки `--color-ink-muted` (`#6b665c`) на білому — **~5.7:1** | Для `text-xs` під полями — ок для AA; не зменшувати розмір без перевірки | **Minor** |
+| A-C03 | **Disabled** submit: текст `#5E5A52` на тлі `#D5D0C5` (класи в `ContactFormCard`) — **~4.46:1** (нижче 4.5:1 для звичайного тексту) | Узгодити стиль неактивної кнопки: темніший текст або світліший фон, щоб неактивний стан читався всіма | **Important** |
+| A-C04 | Placeholder `placeholder:text-ink-muted/60` — ефективний контраст **нижчий** за лейбл | Не покладатися лише на placeholder; обов’язкові поля вже мають лейбл з `*` — зафіксувати в AC | **Important** |
+| A-C05 | Акцент `--color-ochre` (`#8c6d46`) на `vellum` (`#f9f7f2`) — **~4.47:1** (eyebrow, маркери списку) | Для дрібного uppercase-рядка — близько до межі AA; для великих заголовків достатньо | **Minor** |
+| A-C06 | Помилка **не лише кольором**: червона рамка + іконка + текст (`AlertCircle`) | Сильна сторона макета; зберегти трійку «рамка + текст + іконка» у DS | **Minor** _(позитив)_ |
+| A-C07 | Success `#1e5638` на `#f1f7f3` — зазвичай проходить AA для тексту стану «файл готовий» | Підтвердити для uk/en довгих рядків у блоці вкладення | **Minor** |
+
+### 2. Екранні читачі (повідомлення про помилки й статуси)
+
+| ID | Знахідка | Для BA | Клас |
+|----|-----------|--------|------|
+| A-SR01 | Помилки полів: `role="alert"` + `aria-describedby` на інпуті | Правильна прив’язка; у production **не дублювати** той самий текст двічі без потреби | **Minor** _(позитив)_ |
+| A-SR02 | Телефон: помилка може з’являтися **під час введення** (`immediatePhoneFeedback`) — кожна зміна оголошується як alert | Ризик **«болючого»** оголошення; домовитися: одна фінальна помилка після blur **або** `aria-live="polite"` замість серії alert | **Important** |
+| A-SR03 | Кілька `role="alert"` одночасно (багато невалідних полів) — черга оголошень | Описати в AC сценарій «перше надсилання з порожньою формою»: чи потрібен **один зведений** блок помилок зверху | **Important** |
+| A-SR04 | Банер upload: `role="status"` + `aria-live="polite"`; progressbar з `aria-valuenow` | Добре для прогресу; домовитися, що **% оновлюється не частіше** ~1 раз/с для SR або по завершенні | **Important** |
+| A-SR05 | Банер мережевої помилки: `role="alert"` | Прийнятно; перекласти в i18n і перевірити uk/en | **Minor** |
+| A-SR06 | Екран **успіху** замінює форму: `role="status"` на блоці, **без** явного перенесення фокусу на заголовок успіху в прототипі | **На refinement:** обов’язково в AC — після успіху фокус на `h3` успіху (або на модалку, якщо оберуть AC-04) | **Blocker** |
+| A-SR07 | Неактивна кнопка: `aria-describedby` → текст «чому disabled» лише коли submit disabled | Озвучується при фокусі на кнопці; користувачі, які **не табулюють** на disabled, не почують причину — потрібна **видима** підказка (у макеті є) | **Important** |
+| A-SR08 | Помилка файлу: `role="alert"` на блоці + ім’я файлу в тексті | Перевірити, чи не озвучується назва двічі з кнопкою Replace | **Minor** |
+| A-SR09 | Поточний `ContactForm` (сайт): помилки через MUI `helperText`, без form-level live region | Якщо лишаємо MUI — зберегти; якщо йдемо в макет — узгодити **один** патерн оголошення | **Important** |
+
+### 3. Навігація клавіатурою
+
+| ID | Знахідка | Для BA | Клас |
+|----|-----------|--------|------|
+| A-KB01 | Порядок табуляції: поля → file (через «Обрати PDF») → чекбокс → submit | Логічний порядок; прихований `input type="file"` з класом `sr-only` — **не в таб-послідовності** — ок | **Minor** _(позитив)_ |
+| A-KB02 | Зона drag-and-drop **не в фокусі**; альтернатива — кнопка «Обрати файл» | WCAG: операція без drag доступна з клавіатури — **виконується** | **Minor** _(позитив)_ |
+| A-KB03 | Кнопки Replace/Remove файлу, «Скасувати» upload — `focus-visible:outline` | Є видимий focus ring; перевірити у staging з **uk** розкладкою | **Minor** |
+| A-KB04 | Посилання «Політика» в чекбоксі — `<button type="button">`, не `<a>` | Відкриває модалку — Enter/Space OK; **Esc** закриває (`PrivacyModal`) | **Minor** _(позитив)_ |
+| A-KB05 | `PrivacyModal`: початковий фокус на close; **повний focus trap** у прототипі **не реалізований** | На prod **взяти** focus trap з MUI `Dialog` (`ModalComponent`) | **Important** |
+| A-KB06 | Після **Cancel upload** / **success reset** — фокус **не заданий** у макеті | AC: куди повертається фокус (перше поле, submit або заголовок успіху) | **Important** |
+| A-KB07 | Disabled submit **випадає з таб-послідовності** (нативна поведінка) | Якщо продукт вимагає «доїхати до кнопки» — розглянути `aria-disabled` на активній кнопці з поясненням (зв’язок з P-I01) | **Important** |
+| A-KB08 | Overlay `PrivacyModal`: клік на backdrop закриває діалог | Переконатися, що закриття не втрачає незбережені дані форми; фокус повертається на кнопку «Політика» | **Important** |
+
+### 4. Рух і анімація
+
+| ID | Знахідка | Для BA | Клас |
+|----|-----------|--------|------|
+| A-M01 | `Loader2` з `animate-spin` на кнопці та в банері | У `index.css` **немає** `@media (prefers-reduced-motion: reduce)` | **Important** |
+| A-M02 | Штучний прогрес 16→100% кожні **~280 ms** + оновлення `aria-valuenow` | Візуальний рух + часті SR-оголошення; зменшити частоту оновлень або вимкнути % для reduced-motion | **Important** |
+| A-M03 | `transition-all` на progress fill і hover-кнопках | При `reduce` — вимкнути або стрибок до 100% | **Minor** |
+| A-M04 | Сайт: немає глобальної політики reduced-motion у формах | Рішення на рівні **design system**, не лише цієї форми | **Minor** |
+
+### 5. Розміри зон дотику (mobile / WCAG 2.5.8 Target Size)
+
+| ID | Знахідка | Для BA | Клас |
+|----|-----------|--------|------|
+| A-T01 | Кнопки файлу **Replace / Remove**: `text-xs`, `py-1.5` — оцінна висота **&lt; 44×44 px** | На refinement: мінімум **44 px** tap target на mobile або збільшений padding у DS | **Important** |
+| A-T02 | «Скасувати» в банері upload — `text-xs underline` | Мала вертикальна зона; розширити hit area (`py-2`, `min-height: 44px`) | **Important** |
+| A-T03 | Submit: `py-3` full width на mobile — **достатньо** | Без змін | **Minor** _(позитив)_ |
+| A-T04 | Чекбокс `h-4 w-4` (16 px) — менше за 24 px | Збільшити клікабельну зону через label (у макеті label великий) — **перевірити на пристрої** | **Minor** |
+| A-T05 | Close у `PrivacyModal`: `p-1.5` + іконка 20 px | Може бути &lt; 44 px; збільшити padding кнопки закриття | **Important** |
+| A-T06 | Демо `StatePreviewBar` (пресети) — дрібні pill-кнопки | Не в продакшен-формі; лише при приймальних демо | **Minor** |
+
+### 6. Порівняння з поточним застосунком
+
+| Аспект | Макет (прототип) | Сайт `ContactForm` + `ModalComponent` |
+|--------|------------------|----------------------------------------|
+| Помилки полів | `role="alert"` per field | MUI `helperText` + псевдо-іконка в `ContactForm.styles` |
+| Успіх | Inline, фокус **не керований** | MUI Dialog — типовий **focus trap** |
+| Submit loading | Spinner на кнопці + банер | `disabled`, без `Button.loading` |
+| Файл | Клавіатурна кнопка + SR | Немає |
+| Reduced motion | Немає | Немає |
+
+### Пакет для refinement (пріоритет)
+
+| Пріоритет | ID | Питання для рішення |
+|-----------|-----|---------------------|
+| **Blocker** | A-SR06 | Успіх: inline vs модалка (AC-04) **і** обов’язкове керування фокусом |
+| **Important** (до sprint) | A-SR02, A-SR03, A-SR07, A-SR09, A-KB05, A-KB06, A-KB07, A-KB08, A-M01, A-M02, A-T01, A-T02, A-T05, A-C03, A-C04 | Частота SR-оголошень, зведені помилки, disabled UX, trap/backdrop, motion, touch targets, контраст disabled |
+| **Minor** (беклог DS) | A-C01, A-C02, A-C05, A-C07, A-KB01, A-KB02, A-KB03, A-KB04, A-M03, A-M04, A-T03, A-T04, A-T06 | Дрібні доопрацювання палітри, чекбокса, демо-панелі |
+
+**Кількість знахідок:** Blocker **1**, Important **18**, Minor **15** (плюс позитивні знахідки в таблицях).
+
+**Зв’язок з іншими розділами:** A-SR06 ↔ **P-D01 / P-I03 / P-R05**; A-SR07 / A-KB07 ↔ **P-I01**; A-C03 ↔ disabled submit у макеті ↔ Q-20, Q-37, Q-38.
